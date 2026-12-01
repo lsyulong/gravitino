@@ -38,11 +38,11 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.gravitino.catalog.hive.StorageFormat;
 import org.apache.gravitino.hive.HiveColumn;
 import org.apache.gravitino.hive.HivePartition;
@@ -104,7 +104,7 @@ public class HiveTableConverter {
     }
 
     String viewOriginalText =
-        StringUtils.defaultString(table.getViewOriginalText(), table.getViewExpandedText());
+        Objects.toString(table.getViewOriginalText(), table.getViewExpandedText());
 
     HiveTable hiveTable =
         HiveTable.builder()

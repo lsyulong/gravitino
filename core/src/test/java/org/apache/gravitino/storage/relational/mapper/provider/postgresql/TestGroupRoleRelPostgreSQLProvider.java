@@ -18,15 +18,27 @@
  */
 package org.apache.gravitino.storage.relational.mapper.provider.postgresql;
 
+import static org.mockito.Mockito.RETURNS_DEFAULTS;
+import static org.mockito.Mockito.mock;
+
+import java.sql.ParameterMetaData;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.apache.gravitino.storage.relational.po.GroupRoleRelPO;
 import org.apache.ibatis.mapping.BoundSql;
+import org.apache.ibatis.mapping.MappedStatement;
+import org.apache.ibatis.mapping.SqlCommandType;
 import org.apache.ibatis.mapping.SqlSource;
+import org.apache.ibatis.scripting.defaults.DefaultParameterHandler;
 import org.apache.ibatis.scripting.xmltags.XMLLanguageDriver;
 import org.apache.ibatis.session.Configuration;
 import org.junit.jupiter.api.Assertions;
@@ -38,7 +50,7 @@ public class TestGroupRoleRelPostgreSQLProvider {
 
   @ParameterizedTest
   @ValueSource(ints = {1, 2})
-  void testBatchInsertGroupRoleRelOnDuplicateKeyUpdate(int batchSize) {
+  void testBatchInsertGroupRoleRelOnDuplicateKeyUpdate(int batchSize) throws SQLException {
     List<GroupRoleRelPO> relations = new ArrayList<>();
     List<Object> expectedParameters = new ArrayList<>();
     for (int i = 0; i < batchSize; i++) {
@@ -64,9 +76,10 @@ public class TestGroupRoleRelPostgreSQLProvider {
 
     String script =
         new GroupRoleRelPostgreSQLProvider().batchInsertGroupRoleRelOnDuplicateKeyUpdate(relations);
-    SqlSource sqlSource =
-        new XMLLanguageDriver().createSqlSource(new Configuration(), script, Map.class);
-    BoundSql boundSql = sqlSource.getBoundSql(Map.of("groupRoleRels", relations));
+    Configuration configuration = new Configuration();
+    Map<String, Object> parameters = Map.of("groupRoleRels", relations);
+    SqlSource sqlSource = new XMLLanguageDriver().createSqlSource(configuration, script, Map.class);
+    BoundSql boundSql = sqlSource.getBoundSql(parameters);
     String sql = boundSql.getSql().replaceAll("\\s+", " ").trim();
 
     Assertions.assertTrue(sql.startsWith("INSERT INTO group_role_rel "));
@@ -80,12 +93,40 @@ public class TestGroupRoleRelPostgreSQLProvider {
       Assertions.assertTrue(sql.contains(column + " = EXCLUDED." + column));
     }
 
-    List<Object> actualParameters = new ArrayList<>();
-    boundSql
-        .getParameterMappings()
-        .forEach(
-            mapping ->
-                actualParameters.add(boundSql.getAdditionalParameter(mapping.getProperty())));
+    Map<Integer, Object> boundValues = new HashMap<>();
+    ParameterMetaData metadata =
+        mock(
+            ParameterMetaData.class,
+            invocation -> {
+              if (invocation.getMethod().getName().equals("getParameterType")) {
+                int index = invocation.getArgument(0);
+                return (index - 1) % 6 == 2 ? Types.VARCHAR : Types.BIGINT;
+              }
+              return RETURNS_DEFAULTS.answer(invocation);
+            });
+    PreparedStatement statement =
+        mock(
+            PreparedStatement.class,
+            invocation -> {
+              if (invocation.getMethod().getName().equals("getParameterMetaData")) {
+                return metadata;
+              }
+              String method = invocation.getMethod().getName();
+              if (method.equals("setLong") || method.equals("setString")) {
+                boundValues.put(invocation.getArgument(0), invocation.getArgument(1));
+              }
+              return RETURNS_DEFAULTS.answer(invocation);
+            });
+    MappedStatement mapped =
+        new MappedStatement.Builder(
+                configuration, "batchGroupRoles", sqlSource, SqlCommandType.INSERT)
+            .build();
+    new DefaultParameterHandler(mapped, parameters, boundSql).setParameters(statement);
+    Assertions.assertEquals(expectedParameters.size(), boundValues.size());
+    List<Object> actualParameters =
+        IntStream.rangeClosed(1, expectedParameters.size())
+            .mapToObj(boundValues::get)
+            .collect(Collectors.toList());
     Assertions.assertEquals(expectedParameters, actualParameters);
   }
 

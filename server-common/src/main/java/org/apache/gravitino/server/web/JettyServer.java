@@ -41,6 +41,12 @@ import javax.servlet.Servlet;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.gravitino.metrics.MetricsSystem;
 import org.apache.gravitino.server.authentication.AuthenticationFilter;
+import org.eclipse.jetty.ee8.servlet.DefaultServlet;
+import org.eclipse.jetty.ee8.servlet.ErrorPageErrorHandler;
+import org.eclipse.jetty.ee8.servlet.FilterHolder;
+import org.eclipse.jetty.ee8.servlet.ServletContextHandler;
+import org.eclipse.jetty.ee8.servlet.ServletHolder;
+import org.eclipse.jetty.ee8.webapp.WebAppContext;
 import org.eclipse.jetty.server.ConnectionFactory;
 import org.eclipse.jetty.server.HttpConfiguration;
 import org.eclipse.jetty.server.HttpConnectionFactory;
@@ -48,20 +54,13 @@ import org.eclipse.jetty.server.SecureRequestCustomizer;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.server.SslConnectionFactory;
-import org.eclipse.jetty.server.handler.ErrorHandler;
-import org.eclipse.jetty.server.handler.HandlerCollection;
 import org.eclipse.jetty.server.handler.StatisticsHandler;
-import org.eclipse.jetty.servlet.DefaultServlet;
-import org.eclipse.jetty.servlet.FilterHolder;
-import org.eclipse.jetty.servlet.ServletContextHandler;
-import org.eclipse.jetty.servlet.ServletHolder;
 import org.eclipse.jetty.util.component.LifeCycle;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
 import org.eclipse.jetty.util.thread.QueuedThreadPool;
 import org.eclipse.jetty.util.thread.ScheduledExecutorScheduler;
 import org.eclipse.jetty.util.thread.Scheduler;
 import org.eclipse.jetty.util.thread.ThreadPool;
-import org.eclipse.jetty.webapp.WebAppContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -115,10 +114,8 @@ public class JettyServer {
     server.setStopTimeout(serverConfig.getStopTimeout());
 
     // Set error handler for Jetty Server
-    ErrorHandler errorHandler = new ErrorHandler();
+    ErrorPageErrorHandler errorHandler = new ErrorPageErrorHandler();
     errorHandler.setShowStacks(serverConfig.isIncludeErrorStackTrace());
-    errorHandler.setServer(server);
-    server.addBean(errorHandler);
 
     if (serverConfig.isEnableHttps()) {
       // Create and set Https ServerConnector
@@ -182,12 +179,9 @@ public class JettyServer {
     // Install before authentication, custom filters, and servlet mappings on every service.
     addFilter(new OutOfMemoryErrorFilter(), "/*");
 
-    HandlerCollection handlers = new HandlerCollection();
-    handlers.addHandler(servletContextHandler);
-    // Without a StatisticsHandler, stopping the server closes the connections of in-flight
-    // requests at once. With it, stop waits up to the stop timeout for them to finish.
+    servletContextHandler.setErrorHandler(errorHandler);
     StatisticsHandler statisticsHandler = new StatisticsHandler();
-    statisticsHandler.setHandler(handlers);
+    statisticsHandler.setHandler(servletContextHandler.getCoreContextHandler());
     server.setHandler(statisticsHandler);
   }
 
@@ -355,8 +349,6 @@ public class JettyServer {
   }
 
   private void initializeWebAppServletContextHandler(String warPath) {
-    servletContextHandler = new WebAppContext();
-
     File warFile = new File(warPath);
     if (!warFile.exists()) {
       throw new RuntimeException("Gravitino web path not found in " + warPath);
@@ -365,7 +357,7 @@ public class JettyServer {
     servletContextHandler = new WebAppContext();
     if (warFile.isDirectory()) {
       // Development mode, read from FS
-      servletContextHandler.setResourceBase(warFile.getPath());
+      servletContextHandler.setBaseResourceAsPath(warFile.toPath());
       servletContextHandler.setContextPath("/");
     } else {
       // use packaged WAR
@@ -438,7 +430,7 @@ public class JettyServer {
     httpConfig.setIdleTimeout(idleTimeout);
     httpConfig.setSecurePort(port);
 
-    SslContextFactory sslContextFactory = new SslContextFactory.Server();
+    SslContextFactory.Server sslContextFactory = new SslContextFactory.Server();
     sslContextFactory.setKeyStorePath(keyStorePath);
     sslContextFactory.setKeyStorePassword(keyStorePassword);
     sslContextFactory.setKeyManagerPassword(keyManagerPassword);

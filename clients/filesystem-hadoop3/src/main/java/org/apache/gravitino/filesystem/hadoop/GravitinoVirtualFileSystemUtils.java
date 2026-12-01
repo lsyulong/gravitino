@@ -36,6 +36,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.gravitino.NameIdentifier;
 import org.apache.gravitino.audit.CallerContext;
 import org.apache.gravitino.client.DefaultOAuth2TokenProvider;
@@ -85,7 +86,7 @@ public class GravitinoVirtualFileSystemUtils {
           String key = entry.getKey();
           String value = configuration.get(key);
           // ignore the default configuration
-          if (!StringUtils.equals(value, defaultConf.get(key))) {
+          if (!Strings.CS.equals(value, defaultConf.get(key))) {
             maps.put(key, value);
           }
         });

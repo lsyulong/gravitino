@@ -88,6 +88,7 @@ import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.gravitino.StringIdentifier;
 import org.apache.gravitino.catalog.clickhouse.ClickHouseConstants.ClusterConstants;
 import org.apache.gravitino.catalog.clickhouse.ClickHouseConstants.DistributedTableConstants;
@@ -672,7 +673,7 @@ public class ClickHouseTableOperations extends JdbcTableOperations {
     }
 
     return Arrays.stream(columns)
-        .filter(column -> StringUtils.equals(column.name(), columnName))
+        .filter(column -> Strings.CS.equals(column.name(), columnName))
         .findFirst()
         .orElse(null);
   }
@@ -727,7 +728,7 @@ public class ClickHouseTableOperations extends JdbcTableOperations {
       switch (index.type()) {
         case PRIMARY_KEY:
           if (null != index.name()
-              && !StringUtils.equalsIgnoreCase(index.name(), Indexes.DEFAULT_PRIMARY_KEY_NAME)) {
+              && !Strings.CI.equals(index.name(), Indexes.DEFAULT_PRIMARY_KEY_NAME)) {
             LOG.warn(
                 "Primary key name must be PRIMARY in ClickHouse, the name {} will be ignored.",
                 index.name());
@@ -864,7 +865,7 @@ public class ClickHouseTableOperations extends JdbcTableOperations {
           tableProperties.put(ClusterConstants.ON_CLUSTER, String.valueOf(false));
         }
 
-        if (StringUtils.equalsIgnoreCase(engine, ENGINE.DISTRIBUTED.getValue())) {
+        if (Strings.CI.equals(engine, ENGINE.DISTRIBUTED.getValue())) {
           Matcher distributedEngineMatcher =
               DISTRIBUTED_ENGINE_PATTERN.matcher(StringUtils.trimToEmpty(engineFull));
           if (distributedEngineMatcher.matches()) {
@@ -879,7 +880,7 @@ public class ClickHouseTableOperations extends JdbcTableOperations {
                 DistributedTableConstants.SHARDING_KEY,
                 StringUtils.trim(distributedEngineMatcher.group(4)));
           }
-        } else if (StringUtils.equalsIgnoreCase(engine, ENGINE.GRAPHITEMERGETREE.getValue())) {
+        } else if (Strings.CI.equals(engine, ENGINE.GRAPHITEMERGETREE.getValue())) {
           String graphiteConfig = extractGraphiteConfig(engineFull);
           if (StringUtils.isNotBlank(graphiteConfig)) {
             tableProperties.put(TableConstants.GRAPHITE_CONFIG, graphiteConfig);
@@ -1657,7 +1658,7 @@ public class ClickHouseTableOperations extends JdbcTableOperations {
 
     // Append comment if available after default value
     if (StringUtils.isNotEmpty(addColumn.getComment())) {
-      String escapedComment = StringUtils.replace(addColumn.getComment(), "'", "''");
+      String escapedComment = Strings.CS.replace(addColumn.getComment(), "'", "''");
       columnDefinition.append(" COMMENT '%s' ".formatted(escapedComment));
     }
 
@@ -1938,7 +1939,7 @@ public class ClickHouseTableOperations extends JdbcTableOperations {
       return UnparsedExpression.of(expression);
     }
     String unquoted = trimmed;
-    if (StringUtils.startsWith(unquoted, "`") && StringUtils.endsWith(unquoted, "`")) {
+    if (Strings.CS.startsWith(unquoted, "`") && Strings.CS.endsWith(unquoted, "`")) {
       unquoted = unquoted.substring(1, unquoted.length() - 1);
     }
     if (unquoted.matches("[A-Za-z_][A-Za-z0-9_]*")) {
@@ -2126,7 +2127,7 @@ public class ClickHouseTableOperations extends JdbcTableOperations {
 
           if (indexType == Index.IndexType.DATA_SKIPPING_VECTOR_SIMILARITY
               && !includesTypeFull
-              && !StringUtils.contains(parameterSource, "(")) {
+              && !Strings.CS.contains(parameterSource, "(")) {
             LOG.warn(
                 "Skip vector similarity index '{}' on {}.{} because the legacy metadata query "
                     + "does not expose its required parameters",
@@ -2193,7 +2194,7 @@ public class ClickHouseTableOperations extends JdbcTableOperations {
           if (!includesTypeFull
               && indexType == Index.IndexType.DATA_SKIPPING_SET
               && parameterProperties.isEmpty()
-              && !StringUtils.contains(parameterSource, "(")) {
+              && !Strings.CS.contains(parameterSource, "(")) {
             LOG.warn(
                 "Legacy ClickHouse metadata does not expose SET max-values parameters for "
                     + "SET index '{}' on {}.{}; loaded Index.properties() is incomplete",
@@ -2273,8 +2274,7 @@ public class ClickHouseTableOperations extends JdbcTableOperations {
         typeFull,
         indexName);
     Preconditions.checkArgument(
-        StringUtils.equalsIgnoreCase(
-            DATA_SKIPPING_SET, normalizedTypeFull.substring(0, paramsStart).trim()),
+        Strings.CI.equals(DATA_SKIPPING_SET, normalizedTypeFull.substring(0, paramsStart).trim()),
         "SET metadata '%s' does not match SET index '%s'",
         typeFull,
         indexName);
@@ -2339,7 +2339,7 @@ public class ClickHouseTableOperations extends JdbcTableOperations {
       case DATA_SKIPPING_USEARCH:
         return parseLegacyAnnUsearchProperties(indexType, parameterSource, indexName);
       case DATA_SKIPPING_VECTOR_SIMILARITY:
-        if (allowBareLegacyType && !StringUtils.contains(parameterSource, "(")) {
+        if (allowBareLegacyType && !Strings.CS.contains(parameterSource, "(")) {
           return Collections.emptyMap();
         }
         return parseVectorSimilarityProperties(parameterSource, indexName);
@@ -2353,7 +2353,7 @@ public class ClickHouseTableOperations extends JdbcTableOperations {
       String parameterSource,
       String indexName,
       boolean allowBareLegacyType) {
-    if (allowBareLegacyType && !StringUtils.contains(parameterSource, "(")) {
+    if (allowBareLegacyType && !Strings.CS.contains(parameterSource, "(")) {
       return Collections.emptyMap();
     }
     return parseSetProperties(indexType, parameterSource, indexName);
@@ -2390,8 +2390,7 @@ public class ClickHouseTableOperations extends JdbcTableOperations {
         expectedType,
         indexName);
     Preconditions.checkArgument(
-        StringUtils.equalsIgnoreCase(
-            expectedType, normalizedTypeFull.substring(0, paramsStart).trim()),
+        Strings.CI.equals(expectedType, normalizedTypeFull.substring(0, paramsStart).trim()),
         "type_full '%s' does not match %s index '%s'",
         typeFull,
         expectedType,
@@ -2435,7 +2434,7 @@ public class ClickHouseTableOperations extends JdbcTableOperations {
     if (!isParameterizedBloomFilterIndex(indexType)) {
       return Collections.emptyMap();
     }
-    if (allowBareLegacyType && !StringUtils.contains(parameterSource, "(")) {
+    if (allowBareLegacyType && !Strings.CS.contains(parameterSource, "(")) {
       return Collections.emptyMap();
     }
     return parseBloomFilterProperties(indexType, parameterSource, indexName);
@@ -2459,7 +2458,7 @@ public class ClickHouseTableOperations extends JdbcTableOperations {
         typeFull,
         indexName);
     Preconditions.checkArgument(
-        StringUtils.equalsIgnoreCase(
+        Strings.CI.equals(
             DATA_SKIPPING_VECTOR_SIMILARITY, normalizedTypeFull.substring(0, paramsStart).trim()),
         "type_full '%s' does not match vector_similarity index '%s'",
         typeFull,
@@ -2477,7 +2476,7 @@ public class ClickHouseTableOperations extends JdbcTableOperations {
 
     String type =
         parseVectorSimilarityStringParameter(parameters.get(0), VECTOR_SIMILARITY_TYPE, indexName);
-    if (!StringUtils.equalsIgnoreCase(DEFAULT_VECTOR_SIMILARITY_TYPE, type)) {
+    if (!Strings.CI.equals(DEFAULT_VECTOR_SIMILARITY_TYPE, type)) {
       throw new UnsupportedVectorSimilarityIndexException(
           "Unsupported %s '%s' for vector_similarity index '%s'"
               .formatted(VECTOR_SIMILARITY_TYPE, type, indexName));
@@ -2606,7 +2605,7 @@ public class ClickHouseTableOperations extends JdbcTableOperations {
       value = value.substring(1, value.length() - 1).replace("''", "'");
     } else {
       Preconditions.checkArgument(
-          !StringUtils.contains(value, "'"),
+          !Strings.CS.contains(value, "'"),
           "Malformed %s parameter '%s' for vector_similarity index '%s'",
           propertyName,
           rawValue,
@@ -2692,7 +2691,7 @@ public class ClickHouseTableOperations extends JdbcTableOperations {
     if (StringUtils.isBlank(tokenizer)) {
       return Collections.emptyMap();
     }
-    if (StringUtils.equalsAnyIgnoreCase(tokenizer, "default", "tokens", "splitByNonAlpha")) {
+    if (Strings.CI.equalsAny(tokenizer, "default", "tokens", "splitByNonAlpha")) {
       Preconditions.checkArgument(
           !namedParameters.containsKey(NGRAM_SIZE),
           "ngram_size is only valid for ngrams tokenizer in text-index metadata '%s' for index '%s'",
@@ -2709,7 +2708,7 @@ public class ClickHouseTableOperations extends JdbcTableOperations {
       embeddedNgramSize =
           tokenizer.substring(tokenizerParamsStart + 1, tokenizer.length() - 1).trim();
     }
-    if (StringUtils.equalsAnyIgnoreCase(normalizedTokenizer, "ngram", "ngrams")) {
+    if (Strings.CI.equalsAny(normalizedTokenizer, "ngram", "ngrams")) {
       String configuredNgramSize = namedParameters.get(NGRAM_SIZE);
       Preconditions.checkArgument(
           embeddedNgramSize == null || configuredNgramSize == null,
@@ -2865,7 +2864,7 @@ public class ClickHouseTableOperations extends JdbcTableOperations {
   }
 
   private static boolean isClickHouseTextIndexTypeName(String typeName) {
-    return StringUtils.equalsAnyIgnoreCase(
+    return Strings.CI.equalsAny(
         StringUtils.trimToEmpty(typeName),
         DATA_SKIPPING_TEXT,
         DATA_SKIPPING_GIN,
@@ -2874,7 +2873,7 @@ public class ClickHouseTableOperations extends JdbcTableOperations {
   }
 
   private static boolean isLegacyTextIndexTypeName(String typeName) {
-    return StringUtils.equalsAnyIgnoreCase(
+    return Strings.CI.equalsAny(
         StringUtils.trimToEmpty(typeName),
         DATA_SKIPPING_GIN,
         DATA_SKIPPING_FULL_TEXT,
@@ -2901,14 +2900,13 @@ public class ClickHouseTableOperations extends JdbcTableOperations {
     }
 
     int paramsStart = normalizedTypeFull.indexOf('(');
-    if (paramsStart < 0 && StringUtils.equalsIgnoreCase(expectedType, normalizedTypeFull)) {
+    if (paramsStart < 0 && Strings.CI.equals(expectedType, normalizedTypeFull)) {
       return Map.copyOf(properties);
     }
     int paramsEnd = normalizedTypeFull.lastIndexOf(')');
     if (paramsStart <= 0
         || paramsEnd != normalizedTypeFull.length() - 1
-        || !StringUtils.equalsIgnoreCase(
-            expectedType, normalizedTypeFull.substring(0, paramsStart).trim())) {
+        || !Strings.CI.equals(expectedType, normalizedTypeFull.substring(0, paramsStart).trim())) {
       LOG.warn(
           "Could not parse legacy ClickHouse type expression '{}' for index '{}' of type {}; "
               + "preserving it in '{}'",
@@ -2978,12 +2976,11 @@ public class ClickHouseTableOperations extends JdbcTableOperations {
   }
 
   private static boolean isLegacyAnnUsearchDistanceFunction(String value) {
-    return StringUtils.equalsIgnoreCase("L2Distance", value)
-        || StringUtils.equalsIgnoreCase("cosineDistance", value);
+    return Strings.CI.equals("L2Distance", value) || Strings.CI.equals("cosineDistance", value);
   }
 
   private static boolean isLegacyUsearchScalarKind(String value) {
-    return StringUtils.equalsAnyIgnoreCase(value, "f64", "f32", "f16", "i8");
+    return Strings.CI.equalsAny(value, "f64", "f32", "f16", "i8");
   }
 
   private static void warnUnparsedLegacyAnnUsearchParameters(
@@ -3253,7 +3250,7 @@ public class ClickHouseTableOperations extends JdbcTableOperations {
     String type =
         requireVectorSimilarityProperty(safeProperties, VECTOR_SIMILARITY_TYPE, indexName);
     Preconditions.checkArgument(
-        StringUtils.equalsIgnoreCase(DEFAULT_VECTOR_SIMILARITY_TYPE, type),
+        Strings.CI.equals(DEFAULT_VECTOR_SIMILARITY_TYPE, type),
         "Unsupported %s '%s' for vector_similarity index '%s'",
         VECTOR_SIMILARITY_TYPE,
         type,
@@ -3393,7 +3390,7 @@ public class ClickHouseTableOperations extends JdbcTableOperations {
 
     String normalizedEngineName = StringUtils.trim(engineName);
     String normalizedEngineFull = StringUtils.trim(engineFull);
-    if (!StringUtils.startsWithIgnoreCase(normalizedEngineFull, normalizedEngineName)) {
+    if (!Strings.CI.startsWith(normalizedEngineFull, normalizedEngineName)) {
       return null;
     }
 
@@ -3443,7 +3440,7 @@ public class ClickHouseTableOperations extends JdbcTableOperations {
 
   private static boolean isGenericEngineParameterEngine(@Nullable String engineName) {
     return GENERIC_ENGINE_PARAMETER_ENGINES.stream()
-        .anyMatch(engine -> StringUtils.equalsIgnoreCase(engine.getValue(), engineName));
+        .anyMatch(engine -> Strings.CI.equals(engine.getValue(), engineName));
   }
 
   @Nullable
@@ -3535,7 +3532,7 @@ public class ClickHouseTableOperations extends JdbcTableOperations {
 
     // Add column comment if specified
     if (StringUtils.isNotEmpty(column.comment())) {
-      String escapedComment = StringUtils.replace(column.comment(), "'", "''");
+      String escapedComment = Strings.CS.replace(column.comment(), "'", "''");
       sqlBuilder.append("COMMENT '%s' ".formatted(escapedComment));
     }
 

@@ -39,7 +39,7 @@ public class LineageHttpSink implements LineageSink {
   public void initialize(Map<String, String> configs) {
     String httpSinkUrl = configs.getOrDefault("url", "http://localhost:5000/");
     String authType = configs.get("authType");
-    LOG.info("Http sink URL: {}, authentication type: {}", httpSinkUrl, authType);
+    LOG.info("Initializing lineage HTTP sink with authentication type {}.", authType);
     LineageServerAuthenticationStrategy authStrategy =
         AuthenticationFactory.createStrategy(authType);
 
@@ -54,7 +54,7 @@ public class LineageHttpSink implements LineageSink {
   public void sink(OpenLineage.RunEvent runEvent) {
     try {
       client.emit(Utils.getClientRunEvent(runEvent));
-      LOG.info("Sent lineage event to http sink: {}", runEvent);
+      LOG.debug("Sent lineage run {} to HTTP sink.", Utils.getRunID(runEvent));
     } catch (JsonProcessingException e) {
       LOG.warn("Could not parse lineage run event", e);
       throw new RuntimeException(e);

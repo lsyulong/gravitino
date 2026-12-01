@@ -41,6 +41,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.annotation.Nullable;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.gravitino.rel.expressions.Expression;
 import org.apache.gravitino.rel.expressions.NamedReference;
 import org.apache.gravitino.rel.expressions.transforms.Transform;
@@ -199,7 +200,7 @@ final class ClickHouseTableSqlUtils {
         settingsNode.isObject(), "Projection settings must be a JSON object");
 
     Map<String, String> settings = new TreeMap<>();
-    Iterator<Map.Entry<String, JsonNode>> fields = settingsNode.fields();
+    Iterator<Map.Entry<String, JsonNode>> fields = settingsNode.properties().iterator();
     while (fields.hasNext()) {
       Map.Entry<String, JsonNode> field = fields.next();
       JsonNode value = field.getValue();
@@ -469,7 +470,7 @@ final class ClickHouseTableSqlUtils {
   static String normalizeIndexExpression(String expression) {
     String current = expression.trim();
 
-    if (StringUtils.startsWithIgnoreCase(current, "tuple(") && StringUtils.endsWith(current, ")")) {
+    if (Strings.CI.startsWith(current, "tuple(") && Strings.CS.endsWith(current, ")")) {
       current = current.substring("tuple(".length(), current.length() - 1).trim();
     }
 
@@ -478,7 +479,7 @@ final class ClickHouseTableSqlUtils {
 
   static String normalizeIdentifier(String identifier) {
     String col = StringUtils.trim(identifier);
-    if (StringUtils.startsWith(col, "`") && StringUtils.endsWith(col, "`") && col.length() >= 2) {
+    if (Strings.CS.startsWith(col, "`") && Strings.CS.endsWith(col, "`") && col.length() >= 2) {
       return col.substring(1, col.length() - 1);
     }
     return col;
@@ -486,7 +487,7 @@ final class ClickHouseTableSqlUtils {
 
   static boolean isSimpleIdentifier(String identifier) {
     return StringUtils.isNotBlank(identifier)
-        && !StringUtils.containsAny(identifier, "(", ")", " ", "%", "+", "-", "*", "/");
+        && !Strings.CS.containsAny(identifier, "(", ")", " ", "%", "+", "-", "*", "/");
   }
 
   /**
@@ -503,7 +504,7 @@ final class ClickHouseTableSqlUtils {
         return identifier;
       }
       Matcher matcher = FUNCTION_WRAPPER_PATTERN.matcher(current);
-      if (!matcher.matches() || !StringUtils.equalsIgnoreCase(matcher.group(1), "toDate")) {
+      if (!matcher.matches() || !Strings.CI.equals(matcher.group(1), "toDate")) {
         return null;
       }
       current = StringUtils.trim(matcher.group(2));
@@ -629,8 +630,8 @@ final class ClickHouseTableSqlUtils {
   @Nullable
   private static String extractPartitionIdentifier(String expression) {
     String trimmed = StringUtils.trim(expression);
-    if (StringUtils.startsWith(trimmed, "`")
-        && StringUtils.endsWith(trimmed, "`")
+    if (Strings.CS.startsWith(trimmed, "`")
+        && Strings.CS.endsWith(trimmed, "`")
         && trimmed.length() >= 2) {
       String inner = trimmed.substring(1, trimmed.length() - 1);
       return StringUtils.isNotBlank(inner) ? inner : null;
@@ -640,14 +641,13 @@ final class ClickHouseTableSqlUtils {
 
   private static String normalizePartitionKey(String partitionKey) {
     String trimmedKey = partitionKey.trim();
-    if (StringUtils.equalsIgnoreCase(trimmedKey, "tuple()")) {
+    if (Strings.CI.equals(trimmedKey, "tuple()")) {
       return "";
     }
-    if (StringUtils.startsWithIgnoreCase(trimmedKey, "tuple(")
-        && StringUtils.endsWith(trimmedKey, ")")) {
+    if (Strings.CI.startsWith(trimmedKey, "tuple(") && Strings.CS.endsWith(trimmedKey, ")")) {
       return trimmedKey.substring("tuple(".length(), trimmedKey.length() - 1).trim();
     }
-    if (StringUtils.startsWith(trimmedKey, "(") && StringUtils.endsWith(trimmedKey, ")")) {
+    if (Strings.CS.startsWith(trimmedKey, "(") && Strings.CS.endsWith(trimmedKey, ")")) {
       return trimmedKey.substring(1, trimmedKey.length() - 1).trim();
     }
     return trimmedKey;

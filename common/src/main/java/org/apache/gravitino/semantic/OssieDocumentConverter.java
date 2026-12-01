@@ -146,7 +146,10 @@ public final class OssieDocumentConverter {
     if (semanticModel.comment() != null) {
       root.put("description", semanticModel.comment());
     }
-    definition.fields().forEachRemaining(entry -> root.set(entry.getKey(), entry.getValue()));
+    definition
+        .properties()
+        .iterator()
+        .forEachRemaining(entry -> root.set(entry.getKey(), entry.getValue()));
     stashProperties(root, semanticModel.properties());
 
     // Validate the generated document through the same conversion path used for imports.
@@ -573,7 +576,8 @@ public final class OssieDocumentConverter {
     ObjectNode object = (ObjectNode) node;
     Map<String, Object> additionalProperties = new LinkedHashMap<>();
     object
-        .fields()
+        .properties()
+        .iterator()
         .forEachRemaining(
             entry -> {
               if (!AI_CONTEXT_PROPERTIES.contains(entry.getKey())) {
@@ -798,7 +802,8 @@ public final class OssieDocumentConverter {
       validateObject(extension, path, CUSTOM_EXTENSION_PROPERTIES);
       ObjectNode propertyNode = parsePropertiesData(extension.get("data"), path + ".data");
       propertyNode
-          .fields()
+          .properties()
+          .iterator()
           .forEachRemaining(
               entry -> {
                 if (!entry.getValue().isTextual()) {
@@ -859,7 +864,8 @@ public final class OssieDocumentConverter {
 
   private static void validateObject(ObjectNode object, String path, Set<String> allowed) {
     object
-        .fields()
+        .properties()
+        .iterator()
         .forEachRemaining(
             entry -> {
               if (!allowed.contains(entry.getKey())) {

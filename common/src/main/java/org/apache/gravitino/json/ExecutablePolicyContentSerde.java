@@ -382,7 +382,7 @@ public final class ExecutablePolicyContentSerde {
     Preconditions.checkArgument(
         mapNode.isObject(), "Cannot parse string map property %s from: %s", property, mapNode);
     Map<String, String> map = new LinkedHashMap<>();
-    Iterator<Map.Entry<String, JsonNode>> fields = mapNode.fields();
+    Iterator<Map.Entry<String, JsonNode>> fields = mapNode.properties().iterator();
     while (fields.hasNext()) {
       Map.Entry<String, JsonNode> entry = fields.next();
       map.put(entry.getKey(), entry.getValue().isNull() ? null : entry.getValue().asText());

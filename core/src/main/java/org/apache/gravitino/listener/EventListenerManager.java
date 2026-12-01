@@ -161,7 +161,6 @@ public class EventListenerManager {
 
   private EventListenerPlugin loadUserEventListenerPlugin(
       String listenerName, Map<String, String> config) {
-    LOG.info("EventListener:{}, config:{}.", listenerName, config);
     String className = config.get(GRAVITINO_EVENT_LISTENER_CLASS);
     Preconditions.checkArgument(
         StringUtils.isNotBlank(className),
@@ -172,6 +171,7 @@ public class EventListenerManager {
             listenerName,
             GRAVITINO_EVENT_LISTENER_CLASS));
 
+    LOG.info("Event listener {} uses implementation {}.", listenerName, className);
     try {
       EventListenerPlugin listenerPlugin =
           (EventListenerPlugin) Class.forName(className).getDeclaredConstructor().newInstance();

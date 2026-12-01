@@ -655,7 +655,7 @@ public class JsonUtils {
     }
 
     JsonNode propertiesNode = node.get(property);
-    Iterator<Map.Entry<String, JsonNode>> fieldsIterator = propertiesNode.fields();
+    Iterator<Map.Entry<String, JsonNode>> fieldsIterator = propertiesNode.properties().iterator();
     Map<String, String> properties = Maps.newHashMap();
     while (fieldsIterator.hasNext()) {
       Map.Entry<String, JsonNode> field = fieldsIterator.next();
@@ -1468,7 +1468,8 @@ public class JsonUtils {
       ObjectNode objectNode = (ObjectNode) node;
       Map<String, StatisticValue<?>> map = Maps.newHashMap();
       objectNode
-          .fields()
+          .properties()
+          .iterator()
           .forEachRemaining(entry -> map.put(entry.getKey(), getStatisticValue(entry.getValue())));
       return StatisticValues.objectValue(map);
     } else {
@@ -1580,7 +1581,8 @@ public class JsonUtils {
         Map<String, String> props = new HashMap<>();
 
         node.get("properties")
-            .fields()
+            .properties()
+            .iterator()
             .forEachRemaining(entry -> props.put(entry.getKey(), entry.getValue().asText()));
 
         properties = props;

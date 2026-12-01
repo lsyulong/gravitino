@@ -108,8 +108,9 @@ public class ObjectMapperProvider implements ContextResolver<ObjectMapper> {
     }
 
     return builder
+        .defaultPropertyInclusion(
+            JsonInclude.Value.construct(JsonInclude.Include.NON_NULL, JsonInclude.Include.NON_NULL))
         .build()
-        .setSerializationInclusion(JsonInclude.Include.NON_NULL)
         .registerModule(new JavaTimeModule())
         .registerModule(new Jdk8Module());
   }

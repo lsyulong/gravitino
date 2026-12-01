@@ -63,6 +63,8 @@ dependencies {
   implementation(libs.prometheus.servlet)
   implementation(libs.nimbus.jose.jwt)
 
+  testImplementation(libs.jersey.test.framework.core)
+  testImplementation(libs.jersey.container.servlet.core)
   testImplementation(libs.commons.io)
   testImplementation(libs.junit.jupiter.api)
   testImplementation(libs.junit.jupiter.params)

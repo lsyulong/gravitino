@@ -46,6 +46,7 @@ import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.gravitino.StringIdentifier;
 import org.apache.gravitino.catalog.jdbc.JdbcColumn;
 import org.apache.gravitino.catalog.jdbc.JdbcTable;
@@ -615,7 +616,7 @@ public class PostgreSqlTableOperations extends JdbcTableOperations
     }
     String col = deleteColumn.fieldName()[0];
     boolean colExists =
-        Arrays.stream(table.columns()).anyMatch(s -> StringUtils.equals(col, s.name()));
+        Arrays.stream(table.columns()).anyMatch(s -> Strings.CS.equals(col, s.name()));
     if (!colExists) {
       if (BooleanUtils.isTrue(deleteColumn.getIfExists())) {
         return "";

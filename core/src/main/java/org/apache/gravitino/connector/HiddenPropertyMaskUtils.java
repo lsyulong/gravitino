@@ -260,7 +260,7 @@ public final class HiddenPropertyMaskUtils {
     if (node.isObject()) {
       ObjectNode out = JsonNodeFactory.instance.objectNode();
       boolean changed = false;
-      Iterator<Map.Entry<String, JsonNode>> fields = node.fields();
+      Iterator<Map.Entry<String, JsonNode>> fields = node.properties().iterator();
       while (fields.hasNext()) {
         Map.Entry<String, JsonNode> entry = fields.next();
         String nestedKey = entry.getKey();

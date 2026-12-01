@@ -130,7 +130,7 @@ final class MaintenanceTriggerGate {
     }
     try {
       JsonNode root = JsonUtils.anyFieldMapper().readTree(metricsJson);
-      Iterator<Entry<String, JsonNode>> fields = root.fields();
+      Iterator<Entry<String, JsonNode>> fields = root.properties().iterator();
       while (fields.hasNext()) {
         Entry<String, JsonNode> field = fields.next();
         JsonNode value = field.getValue();

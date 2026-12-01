@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.gravitino.annotation.DeveloperApi;
 
 /**
@@ -120,7 +121,7 @@ public final class SecretUrn {
    * @return the parsed secret URN
    */
   public static SecretUrn parse(String urn) {
-    if (!StringUtils.startsWith(urn, URN_PREFIX)) {
+    if (!Strings.CS.startsWith(urn, URN_PREFIX)) {
       throw new IllegalArgumentException("Invalid Gravitino secret URN: " + urn);
     }
 

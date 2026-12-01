@@ -32,11 +32,11 @@ import javax.ws.rs.Path;
 import javax.ws.rs.Produces;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import org.eclipse.jetty.ee8.servlet.FilterHolder;
+import org.eclipse.jetty.ee8.servlet.ServletContextHandler;
+import org.eclipse.jetty.ee8.servlet.ServletHolder;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
-import org.eclipse.jetty.servlet.FilterHolder;
-import org.eclipse.jetty.servlet.ServletContextHandler;
-import org.eclipse.jetty.servlet.ServletHolder;
 import org.glassfish.jersey.server.ResourceConfig;
 import org.glassfish.jersey.servlet.ServletContainer;
 import org.junit.jupiter.api.AfterAll;
@@ -96,7 +96,7 @@ public class TestVersioningFilterWithJerseyResource {
     ResourceConfig resourceConfig =
         new ResourceConfig(JsonOnlyResource.class, VersionedResource.class);
     context.addServlet(new ServletHolder(new ServletContainer(resourceConfig)), "/api/*");
-    server.setHandler(context);
+    server.setHandler(context.getCoreContextHandler());
     server.start();
     port = connector.getLocalPort();
   }

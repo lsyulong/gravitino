@@ -682,8 +682,16 @@ fun excludePackagesForSparkConnector(project: Project) {
   }
 }
 
+val aircompressorSecurityVersion: String = libs.versions.aircompressor.security.get()
+val jacksonSecurityVersion: String = libs.versions.jackson.get()
+val guavaSecurityVersion: String = libs.versions.guava.get()
+val nimbusSecurityVersion: String = libs.versions.nimbus.jose.jwt.get()
+val kerbySecurityVersion: String = libs.versions.kerby.get()
+val jlineSecurityVersion: String = libs.versions.jline.get()
 val commonsBeanutilsVersion: String = libs.versions.commons.beanutils.get()
 val httpcore5Version: String = libs.versions.httpcore5.get()
+val httpclient5SecurityVersion: String = libs.versions.httpclient5.get()
+val commonsLangSecurityVersion: String = libs.versions.commons.lang3.get()
 
 subprojects {
   // Gravitino Python client project didn't need to apply the java plugin
@@ -709,6 +717,15 @@ subprojects {
   // manages them on the 5.3/5.4.0 line; force the 5.4.4 patch so every module uses the same,
   // latest 5.4 patch. It stays API-compatible with the httpclient5 versions on the classpath.
   configurations.all {
+    resolutionStrategy.force("org.apache.httpcomponents.client5:httpclient5:$httpclient5SecurityVersion")
+    resolutionStrategy.force("org.apache.commons:commons-lang3:$commonsLangSecurityVersion")
+    resolutionStrategy.force("io.airlift:aircompressor:$aircompressorSecurityVersion")
+    resolutionStrategy.force("com.google.guava:guava:$guavaSecurityVersion")
+    resolutionStrategy.force("com.nimbusds:nimbus-jose-jwt:$nimbusSecurityVersion")
+    resolutionStrategy.eachDependency {
+      if (requested.group == "org.apache.kerby") useVersion(kerbySecurityVersion)
+      if (requested.group == "org.jline") useVersion(jlineSecurityVersion)
+    }
     resolutionStrategy.force("commons-beanutils:commons-beanutils:$commonsBeanutilsVersion")
     resolutionStrategy.force("org.xerial.snappy:snappy-java:$snappyJavaVersion")
     resolutionStrategy.force("org.apache.httpcomponents.core5:httpcore5:$httpcore5Version")
@@ -740,6 +757,12 @@ subprojects {
       .configureEach {
         attributes.attribute(StripShadedAvroTransform.STRIPPED, true)
       }
+  }
+
+  dependencies {
+    compileOnly("com.google.code.findbugs:jsr305:3.0.2")
+    testImplementation("com.google.code.findbugs:jsr305:3.0.2")
+    implementation(enforcedPlatform("com.fasterxml.jackson:jackson-bom:$jacksonSecurityVersion"))
   }
 
   repositories {

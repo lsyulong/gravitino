@@ -36,6 +36,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.gravitino.trino.connector.security.GravitinoAuthProvider;
 
 /** Gravitino config. */
@@ -916,7 +917,7 @@ public class GravitinoConfig {
       if (StringUtils.isNotBlank(serverUri) && StringUtils.isNotBlank(path)) {
         restCatalogConfig.put(
             TRINO_ICEBERG_REST_CATALOG_PREFIX + "oauth2.server-uri",
-            StringUtils.removeEnd(serverUri, "/") + "/" + StringUtils.removeStart(path, "/"));
+            Strings.CS.removeEnd(serverUri, "/") + "/" + Strings.CS.removeStart(path, "/"));
       }
     }
 

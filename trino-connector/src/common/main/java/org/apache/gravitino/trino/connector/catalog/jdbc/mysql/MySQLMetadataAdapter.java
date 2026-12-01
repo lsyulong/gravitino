@@ -48,6 +48,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.gravitino.catalog.property.PropertyConverter;
 import org.apache.gravitino.rel.indexes.Index;
 import org.apache.gravitino.rel.indexes.Indexes;
@@ -236,7 +237,7 @@ public class MySQLMetadataAdapter extends CatalogConnectorMetadataAdapter {
                   index ->
                       Arrays.stream(index.fieldNames())
                           .flatMap(Arrays::stream)
-                          .anyMatch(s -> StringUtils.equalsIgnoreCase(colName, s)))
+                          .anyMatch(s -> Strings.CI.equals(colName, s)))
               .filter(
                   index ->
                       index.type() == Index.IndexType.PRIMARY_KEY

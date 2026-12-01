@@ -19,8 +19,8 @@
 
 package org.apache.gravitino.server.web;
 
-import org.eclipse.jetty.servlet.FilterHolder;
-import org.eclipse.jetty.servlets.CrossOriginFilter;
+import org.eclipse.jetty.ee8.servlet.FilterHolder;
+import org.eclipse.jetty.ee8.servlets.CrossOriginFilter;
 
 class CorsFilterHolder {
 
@@ -28,6 +28,7 @@ class CorsFilterHolder {
 
   private CorsFilterHolder() {}
 
+  @SuppressWarnings("removal")
   public static FilterHolder create(JettyServerConfig config) {
     FilterHolder filterHolder = new FilterHolder();
     filterHolder.setClassName(CrossOriginFilter.class.getName());

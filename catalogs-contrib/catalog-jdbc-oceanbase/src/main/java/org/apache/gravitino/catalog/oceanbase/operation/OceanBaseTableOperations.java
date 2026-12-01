@@ -39,6 +39,7 @@ import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.gravitino.StringIdentifier;
 import org.apache.gravitino.catalog.jdbc.JdbcColumn;
 import org.apache.gravitino.catalog.jdbc.JdbcTable;
@@ -133,7 +134,7 @@ public class OceanBaseTableOperations extends JdbcTableOperations {
       switch (index.type()) {
         case PRIMARY_KEY:
           if (null != index.name()
-              && !StringUtils.equalsIgnoreCase(index.name(), Indexes.DEFAULT_PRIMARY_KEY_NAME)) {
+              && !Strings.CI.equals(index.name(), Indexes.DEFAULT_PRIMARY_KEY_NAME)) {
             throw new IllegalArgumentException("Primary key name must be PRIMARY in OceanBase");
           }
           sqlBuilder.append("CONSTRAINT ").append("PRIMARY KEY (").append(fieldStr).append(")");
@@ -397,8 +398,7 @@ public class OceanBaseTableOperations extends JdbcTableOperations {
     switch (addIndex.getType()) {
       case PRIMARY_KEY:
         if (null != addIndex.getName()
-            && !StringUtils.equalsIgnoreCase(
-                addIndex.getName(), Indexes.DEFAULT_PRIMARY_KEY_NAME)) {
+            && !Strings.CI.equals(addIndex.getName(), Indexes.DEFAULT_PRIMARY_KEY_NAME)) {
           throw new IllegalArgumentException("Primary key name must be PRIMARY in OceanBase");
         }
         sqlBuilder.append("PRIMARY KEY ");

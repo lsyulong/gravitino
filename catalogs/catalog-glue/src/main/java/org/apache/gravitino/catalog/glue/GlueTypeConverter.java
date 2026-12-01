@@ -28,6 +28,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.gravitino.connector.DataTypeConverter;
 import org.apache.gravitino.rel.types.Type;
 import org.apache.gravitino.rel.types.Types;
@@ -296,7 +297,7 @@ public class GlueTypeConverter implements DataTypeConverter<String, String> {
     Preconditions.checkArgument(
         StringUtils.isNotBlank(name)
             && name.equals(name.trim())
-            && !StringUtils.containsAny(name, ":,<>()"),
+            && !Strings.CS.containsAny(name, ":,<>()"),
         "Struct field name '%s' is not supported by Glue: it must not be blank, start or end with"
             + " whitespace, or contain ':', ',', '<', '>', '(' or ')'",
         name);

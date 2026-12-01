@@ -254,7 +254,7 @@ public class BaseIT {
             POSTGRESQL_CONTAINER.getContainer().getHost(),
             POSTGRESQL_CONTAINER.getMappedPort(PostgreSQLContainer.PG_PORT),
             META_DATA);
-    String randomSchemaName = RandomStringUtils.random(10, true, false);
+    String randomSchemaName = RandomStringUtils.insecure().next(10, true, false);
     // Connect to the PostgreSQL docker and create a schema
     String currentExecuteSql = "";
     try (Connection connection =

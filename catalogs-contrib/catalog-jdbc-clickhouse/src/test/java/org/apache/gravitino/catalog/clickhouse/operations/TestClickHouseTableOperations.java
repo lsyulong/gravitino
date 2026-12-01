@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.gravitino.catalog.clickhouse.ClickHouseConstants.TableConstants;
 import org.apache.gravitino.catalog.clickhouse.ClickHouseTablePropertiesMetadata;
 import org.apache.gravitino.catalog.clickhouse.ClickHouseUtils;
@@ -72,7 +73,7 @@ public class TestClickHouseTableOperations extends TestClickHouse {
 
   @Test
   public void testCreateAndAlterTable() {
-    String tableName = RandomStringUtils.randomAlphabetic(16) + "_op_table";
+    String tableName = RandomStringUtils.insecure().nextAlphabetic(16) + "_op_table";
     String tableComment = "test_comment";
     List<JdbcColumn> columns = new ArrayList<>();
     columns.add(
@@ -173,7 +174,7 @@ public class TestClickHouseTableOperations extends TestClickHouse {
             UnsupportedOperationException.class,
             () -> TABLE_OPERATIONS.alterTable(TEST_DB_NAME.toString(), newName, setProperty));
     Assertions.assertTrue(
-        StringUtils.contains(
+        Strings.CS.contains(
             gravitinoRuntimeException.getMessage(),
             "Only ClickHouse table properties with the 'settings.' prefix can be altered"));
 
@@ -216,7 +217,7 @@ public class TestClickHouseTableOperations extends TestClickHouse {
 
   @Test
   public void testStringDefaultValueWithSpecialCharsRoundTrip() {
-    String tableName = RandomStringUtils.randomAlphabetic(16) + "_str_default";
+    String tableName = RandomStringUtils.insecure().nextAlphabetic(16) + "_str_default";
     String[] values = {"a'b", "a\\b", "a\\'b"};
     List<JdbcColumn> columns = new ArrayList<>();
     columns.add(
@@ -270,7 +271,7 @@ public class TestClickHouseTableOperations extends TestClickHouse {
 
   @Test
   public void testNumericDefaultValueTruncationOnClickHouse() throws Exception {
-    String tableName = RandomStringUtils.randomAlphabetic(16) + "_num_default";
+    String tableName = RandomStringUtils.insecure().nextAlphabetic(16) + "_num_default";
     JdbcColumn[] columns = {
       JdbcColumn.builder()
           .withName("id")
@@ -331,7 +332,7 @@ public class TestClickHouseTableOperations extends TestClickHouse {
 
   @Test
   public void testNumericDefaultValueCannotInjectDdl() {
-    String tableName = RandomStringUtils.randomAlphabetic(16) + "_inject_default";
+    String tableName = RandomStringUtils.insecure().nextAlphabetic(16) + "_inject_default";
     JdbcColumn[] columns = {
       JdbcColumn.builder()
           .withName("id")
@@ -365,7 +366,7 @@ public class TestClickHouseTableOperations extends TestClickHouse {
 
   @Test
   public void testAlterTable() {
-    String tableName = RandomStringUtils.randomAlphabetic(16) + "_al_table";
+    String tableName = RandomStringUtils.insecure().nextAlphabetic(16) + "_al_table";
     String tableComment = "test_comment";
     List<JdbcColumn> columns = new ArrayList<>();
     JdbcColumn col_1 =
@@ -590,7 +591,7 @@ public class TestClickHouseTableOperations extends TestClickHouse {
 
   @Test
   public void testCreateAndLoadTable() {
-    String tableName = RandomStringUtils.randomAlphabetic(16) + "_cl_table";
+    String tableName = RandomStringUtils.insecure().nextAlphabetic(16) + "_cl_table";
     String tableComment = "test_comment";
     List<JdbcColumn> columns = new ArrayList<>();
     columns.add(
@@ -647,7 +648,7 @@ public class TestClickHouseTableOperations extends TestClickHouse {
 
   @Test
   public void testLoadTableWithMaterializedAndAliasColumns() throws Exception {
-    String tableName = RandomStringUtils.randomAlphabetic(16) + "_default_kind";
+    String tableName = RandomStringUtils.insecure().nextAlphabetic(16) + "_default_kind";
 
     // Create table with MATERIALIZED and ALIAS columns via raw SQL.
     // Using DriverManager.getConnection directly because Gravitino's create() API
@@ -709,7 +710,7 @@ public class TestClickHouseTableOperations extends TestClickHouse {
 
   @Test
   public void testTypeConversionAgainstCluster() {
-    String tableName = RandomStringUtils.randomAlphabetic(16) + "_type_conv";
+    String tableName = RandomStringUtils.insecure().nextAlphabetic(16) + "_type_conv";
 
     List<JdbcColumn> columns = new ArrayList<>();
     columns.add(
@@ -873,7 +874,7 @@ public class TestClickHouseTableOperations extends TestClickHouse {
 
   @Test
   public void testClearCommentsWithNull() {
-    String tableName = RandomStringUtils.randomAlphabetic(16) + "_clear_comment";
+    String tableName = RandomStringUtils.insecure().nextAlphabetic(16) + "_clear_comment";
     JdbcColumn column =
         JdbcColumn.builder()
             .withName("col_1")
@@ -1546,7 +1547,7 @@ public class TestClickHouseTableOperations extends TestClickHouse {
             {"toYYYYMM(toDate(event_time))", "toYYYYMM(event_time)", "month", "Date"},
             {"toYear(toDate(event_time))", "toYear(event_time)", "year", "Date"}
           }) {
-        String source = RandomStringUtils.randomAlphabetic(16);
+        String source = RandomStringUtils.insecure().nextAlphabetic(16);
         String target = source + "_copy";
         try {
           statement.execute(
@@ -1619,7 +1620,7 @@ public class TestClickHouseTableOperations extends TestClickHouse {
             {"String", "toDate(event_time)"},
             {"UInt32", "toDate(event_time)"}
           }) {
-        String table = RandomStringUtils.randomAlphabetic(16);
+        String table = RandomStringUtils.insecure().nextAlphabetic(16);
         try {
           statement.execute(
               String.format(

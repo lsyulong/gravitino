@@ -42,6 +42,7 @@ import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 import javax.sql.DataSource;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.gravitino.catalog.jdbc.JdbcColumn;
 import org.apache.gravitino.catalog.jdbc.JdbcTable;
 import org.apache.gravitino.catalog.jdbc.bean.JdbcIndexBean;
@@ -797,9 +798,7 @@ public abstract class JdbcTableOperations implements TableOperation {
                   index ->
                       Arrays.stream(index.fieldNames())
                           .flatMap(Arrays::stream)
-                          .anyMatch(
-                              s ->
-                                  StringUtils.equalsIgnoreCase(autoIncrementCols.get(0).name(), s)))
+                          .anyMatch(s -> Strings.CI.equals(autoIncrementCols.get(0).name(), s)))
               .filter(
                   index ->
                       index.type() == Index.IndexType.PRIMARY_KEY

@@ -34,6 +34,7 @@ import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
 import javax.ws.rs.core.Response.Status;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.gravitino.UserPrincipal;
 import org.apache.gravitino.Version;
 import org.apache.gravitino.audit.FilesetAuditConstants;
@@ -483,7 +484,7 @@ public class Utils {
       // URI accepts any non-negative integer as a port; -1 means no explicit port.
       int port = uri.getPort();
       valid =
-          StringUtils.equalsAnyIgnoreCase(uri.getScheme(), "http", "https")
+          Strings.CI.equalsAny(uri.getScheme(), "http", "https")
               && StringUtils.isNotBlank(uri.getHost())
               && (port == -1 || (port >= 1 && port <= 65535))
               && uri.getQuery() == null

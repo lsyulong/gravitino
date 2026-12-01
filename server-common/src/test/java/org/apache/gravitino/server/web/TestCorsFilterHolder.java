@@ -21,7 +21,7 @@ package org.apache.gravitino.server.web;
 
 import java.util.Map;
 import org.apache.gravitino.Config;
-import org.eclipse.jetty.servlet.FilterHolder;
+import org.eclipse.jetty.ee8.servlet.FilterHolder;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
@@ -58,7 +58,7 @@ public class TestCorsFilterHolder {
         String.valueOf(JettyServerConfig.PREFLIGHT_MAX_AGE_IN_SECS.getDefaultValue()),
         parameters.get(CorsFilterHolder.PREFLIGHT_MAX_AGE));
     Assertions.assertEquals(
-        "org.eclipse.jetty.servlets.CrossOriginFilter", filterHolder.getClassName());
+        "org.eclipse.jetty.ee8.servlets.CrossOriginFilter", filterHolder.getClassName());
     config.set(JettyServerConfig.ALLOWED_ORIGINS, "a");
     config.set(JettyServerConfig.ALLOWED_TIMING_ORIGINS, "b");
     config.set(JettyServerConfig.ALLOWED_HEADERS, "c");

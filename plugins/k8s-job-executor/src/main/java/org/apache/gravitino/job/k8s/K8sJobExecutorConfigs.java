@@ -25,6 +25,7 @@ import java.util.TreeMap;
 import java.util.regex.Pattern;
 import javax.annotation.Nullable;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.gravitino.job.JobExecutorFactory;
 
 /**
@@ -237,9 +238,9 @@ public class K8sJobExecutorConfigs {
         MASTER_URL);
     // Without a scheme the client would pick one by probing the server, and fall back to plain
     // HTTP if the probe fails, for example because the server isn't reachable at startup.
-    boolean https = StringUtils.startsWithIgnoreCase(masterUrl, "https://");
+    boolean https = Strings.CI.startsWith(masterUrl, "https://");
     Preconditions.checkArgument(
-        masterUrl == null || https || StringUtils.startsWithIgnoreCase(masterUrl, "http://"),
+        masterUrl == null || https || Strings.CI.startsWith(masterUrl, "http://"),
         "%s must start with https:// or http://: %s",
         MASTER_URL,
         masterUrl);

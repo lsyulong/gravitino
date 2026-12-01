@@ -54,7 +54,10 @@ public class PrincipalUtils {
     } catch (PrivilegedActionException pae) {
       LOG.error("doAs method encountered an exception", pae);
       Throwable cause = pae.getCause();
-      Throwables.propagateIfPossible(cause, Exception.class);
+      if (cause != null) {
+        Throwables.throwIfUnchecked(cause);
+        Throwables.throwIfInstanceOf(cause, Exception.class);
+      }
       throw new RuntimeException("doAs method encountered an unexpected exception", pae);
     } catch (Error error) {
       LOG.error("doAs method encountered an unexpected error", error);

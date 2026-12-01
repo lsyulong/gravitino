@@ -600,7 +600,7 @@ abstract class AbstractStatisticsImporter implements StatisticsImporter {
     }
 
     List<PartitionEntry> entries = new ArrayList<>();
-    Iterator<Map.Entry<String, JsonNode>> iterator = partitionPathNode.fields();
+    Iterator<Map.Entry<String, JsonNode>> iterator = partitionPathNode.properties().iterator();
     while (iterator.hasNext()) {
       Map.Entry<String, JsonNode> entry = iterator.next();
       JsonNode valueNode = entry.getValue();

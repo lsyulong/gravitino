@@ -39,6 +39,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.gravitino.GravitinoEnv;
 import org.apache.gravitino.NameIdentifier;
 import org.apache.gravitino.Namespace;
@@ -457,7 +458,7 @@ public class JdbcCatalogOperations
     Preconditions.checkArgument(identifier != null, GRAVITINO_ATTRIBUTE_DOES_NOT_EXIST_MSG);
     String notAllowedKey =
         properties.keySet().stream()
-            .filter(s -> !StringUtils.equals(s, StringIdentifier.ID_KEY))
+            .filter(s -> !Strings.CS.equals(s, StringIdentifier.ID_KEY))
             .collect(Collectors.joining(","));
     if (StringUtils.isNotEmpty(notAllowedKey)) {
       LOG.warn("The properties [{}] are not allowed to be set in the jdbc schema", notAllowedKey);

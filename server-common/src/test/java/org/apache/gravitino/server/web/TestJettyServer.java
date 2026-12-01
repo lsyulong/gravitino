@@ -37,10 +37,15 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import javax.servlet.Filter;
 import javax.servlet.Servlet;
 import javax.servlet.http.HttpServlet;
@@ -50,10 +55,15 @@ import org.apache.gravitino.Config;
 import org.apache.gravitino.metrics.MetricsSystem;
 import org.apache.gravitino.rest.RESTUtils;
 import org.apache.gravitino.utils.RequestContext;
+import org.eclipse.jetty.ee8.servlet.ServletHolder;
+import org.eclipse.jetty.ee8.webapp.WebAppContext;
+import org.eclipse.jetty.server.Server;
+import org.eclipse.jetty.server.handler.StatisticsHandler;
 import org.eclipse.jetty.util.thread.QueuedThreadPool;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
 
 public class TestJettyServer {
@@ -95,6 +105,70 @@ public class TestJettyServer {
     jettyServer.start();
     // TODO might be nice to have an IsRunning method or similar?
     jettyServer.stop();
+  }
+
+  /** Deploys a WAR error-page descriptor with the server's configured error handler. */
+  @Test
+  public void testWarDeploymentKeepsCustomErrorPagesAndServlets(@TempDir Path directory)
+      throws Exception {
+    Path war = directory.resolve("gravitino-web-test.war");
+    Map<String, String> entries =
+        Map.of(
+            "index.html", "<html><body>gravitino-ui-ready</body></html>",
+            "not-found.html", "<html><body>custom-not-found</body></html>",
+            "WEB-INF/web.xml",
+                """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <web-app xmlns="http://java.sun.com/xml/ns/javaee" version="3.0">
+                  <error-page>
+                    <error-code>404</error-code>
+                    <location>/not-found.html</location>
+                  </error-page>
+                </web-app>
+                """);
+    try (ZipOutputStream output = new ZipOutputStream(Files.newOutputStream(war))) {
+      for (Map.Entry<String, String> entry : entries.entrySet()) {
+        output.putNextEntry(new ZipEntry(entry.getKey()));
+        output.write(entry.getValue().getBytes(StandardCharsets.UTF_8));
+        output.closeEntry();
+      }
+    }
+    int port = RESTUtils.findAvailablePort(5000, 6000);
+    Config config = new Config(false) {};
+    config.set(JettyServerConfig.WEBSERVER_HOST, "127.0.0.1");
+    config.set(JettyServerConfig.WEBSERVER_HTTP_PORT, port);
+    jettyServer.initialize(JettyServerConfig.fromConfig(config), "test", false);
+    var context = JettyServerTestUtils.getServletContextHandler(jettyServer);
+    Server server = context.getCoreContextHandler().getServer();
+    WebAppContext webApp = new WebAppContext();
+    webApp.setContextPath("/");
+    webApp.setWar(war.toString());
+    webApp.setExtractWAR(false);
+    webApp.setErrorHandler(context.getErrorHandler());
+    webApp.addServlet(
+        new ServletHolder(
+            new HttpServlet() {
+              @Override
+              protected void doGet(HttpServletRequest request, HttpServletResponse response)
+                  throws IOException {
+                response.getWriter().write("api-ready");
+              }
+            }),
+        "/api/test");
+    ((StatisticsHandler) server.getHandler()).setHandler(webApp.getCoreContextHandler());
+    jettyServer.start();
+    assertEquals(HttpServletResponse.SC_OK, requestStatus(port, "/index.html"));
+    assertEquals(HttpServletResponse.SC_OK, requestStatus(port, "/api/test"));
+    HttpURLConnection missing =
+        (HttpURLConnection) new URL("http://127.0.0.1:" + port + "/missing").openConnection();
+    try {
+      assertEquals(HttpServletResponse.SC_NOT_FOUND, missing.getResponseCode());
+      try (Reader body = new InputStreamReader(missing.getErrorStream(), StandardCharsets.UTF_8)) {
+        assertTrue(CharStreams.toString(body).contains("custom-not-found"));
+      }
+    } finally {
+      missing.disconnect();
+    }
   }
 
   @Test
