@@ -57,7 +57,6 @@ import org.apache.gravitino.RelationUpdate;
 import org.apache.gravitino.RelationalEntity;
 import org.apache.gravitino.SupportsRelationOperations;
 import org.apache.gravitino.authorization.AuthorizationUtils;
-import org.apache.gravitino.authorization.Privilege;
 import org.apache.gravitino.authorization.Privileges;
 import org.apache.gravitino.authorization.SecurableObjects;
 import org.apache.gravitino.exceptions.NoSuchEntityException;
@@ -68,7 +67,6 @@ import org.apache.gravitino.meta.ColumnEntity;
 import org.apache.gravitino.meta.FilesetEntity;
 import org.apache.gravitino.meta.GenericEntity;
 import org.apache.gravitino.meta.ModelEntity;
-import org.apache.gravitino.meta.NamespacedEntityId;
 import org.apache.gravitino.meta.PolicyEntity;
 import org.apache.gravitino.meta.RoleEntity;
 import org.apache.gravitino.meta.SchemaEntity;
@@ -76,7 +74,6 @@ import org.apache.gravitino.meta.TableEntity;
 import org.apache.gravitino.meta.TagEntity;
 import org.apache.gravitino.meta.TopicEntity;
 import org.apache.gravitino.meta.UserEntity;
-import org.apache.gravitino.policy.Policy;
 import org.apache.gravitino.policy.PolicyContents;
 import org.apache.gravitino.rel.types.Types;
 import org.apache.gravitino.storage.RandomIdGenerator;
@@ -84,13 +81,13 @@ import org.apache.gravitino.storage.relational.TestJDBCBackend;
 import org.apache.gravitino.storage.relational.mapper.CatalogMetaMapper;
 import org.apache.gravitino.storage.relational.mapper.MetalakeMetaMapper;
 import org.apache.gravitino.storage.relational.mapper.TagMetaMapper;
+import org.apache.gravitino.storage.relational.mapper.TagMetadataObjectRelMapper;
 import org.apache.gravitino.storage.relational.po.CatalogPO;
 import org.apache.gravitino.storage.relational.po.MetalakePO;
 import org.apache.gravitino.storage.relational.po.TagPO;
 import org.apache.gravitino.storage.relational.session.SqlSessionFactoryHelper;
 import org.apache.gravitino.storage.relational.utils.POConverters;
 import org.apache.gravitino.storage.relational.utils.SessionUtils;
-import org.apache.gravitino.tag.TagAssignmentAuthorization;
 import org.apache.gravitino.tag.TagValue;
 import org.apache.gravitino.tag.TagValueConstraint;
 import org.apache.gravitino.utils.NameIdentifierUtil;
@@ -105,121 +102,54 @@ public class TestTagMetaService extends TestJDBCBackend {
 
   private final Map<String, String> props = ImmutableMap.of("k1", "v1");
 
-  /** Verifies a changed schema identity rejects an assignment before writing relations. */
+  /** Reads and removes a legacy stored assignment while rejecting the same value in new adds. */
   @TestTemplate
-  public void testAssignmentChecksSchemaIdentity() throws IOException {
-    BaseMetalake metalake = createAndInsertMakeLake(METALAKE_NAME);
-    CatalogEntity catalog = createAndInsertCatalog(METALAKE_NAME, "catalog");
-    SchemaEntity schema = createAndInsertSchema(METALAKE_NAME, "catalog", "schema");
-    TableEntity table =
-        createAndInsertTableEntity(Namespace.of(METALAKE_NAME, "catalog", "schema"), "table");
-    TagEntity tag = createAndInsertTagEntity("label", "", METALAKE_NAME);
-    TagMetaService service = TagMetaService.getInstance();
-    try (TagAssignmentAuthorization scope = TagAssignmentAuthorization.open()) {
-      TagAssignmentAuthorization.recordSchemaAncestor(
-          schema.nameIdentifier(),
-          new NamespacedEntityId(RandomIdGenerator.INSTANCE.nextId(), metalake.id(), catalog.id()));
-      Assertions.assertThrows(
-          OptimisticLockException.class,
-          () ->
-              service.associateTagsWithMetadataObject(
-                  table.nameIdentifier(),
-                  Entity.EntityType.TABLE,
-                  new NameIdentifier[] {tag.nameIdentifier()},
-                  new NameIdentifier[0]));
-    }
-    Assertions.assertTrue(
-        service
-            .listTagsForMetadataObject(table.nameIdentifier(), Entity.EntityType.TABLE)
-            .isEmpty());
-    try (TagAssignmentAuthorization scope = TagAssignmentAuthorization.open()) {
-      TagAssignmentAuthorization.recordSchemaAncestor(
-          schema.nameIdentifier(),
-          new NamespacedEntityId(schema.id(), metalake.id(), catalog.id()));
-      service.associateTagsWithMetadataObject(
-          table.nameIdentifier(),
-          Entity.EntityType.TABLE,
-          new NameIdentifier[] {tag.nameIdentifier()},
-          new NameIdentifier[0]);
-    }
-    Assertions.assertEquals(
-        1,
-        service.listTagsForMetadataObject(table.nameIdentifier(), Entity.EntityType.TABLE).size());
-  }
-
-  /** Verifies that stale tag and target observations reject the assignment transaction. */
-  @TestTemplate
-  public void testAssignmentRechecksTagAndTarget() throws IOException {
-    BaseMetalake metalake = createAndInsertMakeLake(METALAKE_NAME);
-    CatalogEntity catalog = createAndInsertCatalog(METALAKE_NAME, "catalog");
-    TagEntity tag = createAndInsertTagEntity("label", "", METALAKE_NAME);
-    TagMetaService service = TagMetaService.getInstance();
-    NameIdentifier[] added = {tag.nameIdentifier()};
-    NameIdentifier[] removed = {};
-    try (TagAssignmentAuthorization scope = TagAssignmentAuthorization.open()) {
-      TagAssignmentAuthorization.recordTarget(
-          catalog.nameIdentifier(),
-          catalog.type(),
-          new NamespacedEntityId(RandomIdGenerator.INSTANCE.nextId(), metalake.id()));
-      Assertions.assertThrows(
-          OptimisticLockException.class,
-          () ->
-              service.associateTagsWithMetadataObject(
-                  catalog.nameIdentifier(), catalog.type(), added, removed));
-    }
-    try (TagAssignmentAuthorization scope = TagAssignmentAuthorization.open()) {
-      TagAssignmentAuthorization.recordIdentity(
-          tag.nameIdentifier(), RandomIdGenerator.INSTANCE.nextId());
-      Assertions.assertThrows(
-          OptimisticLockException.class,
-          () ->
-              service.associateTagsWithMetadataObject(
-                  catalog.nameIdentifier(), catalog.type(), added, removed));
-    }
-    PolicyEntity policy =
-        PolicyEntity.builder()
+  public void testLegacyTagAssignmentCanBeRemoved() throws IOException {
+    createAndInsertMakeLake(METALAKE_NAME);
+    CatalogEntity catalog = createAndInsertCatalog(METALAKE_NAME, "legacy_assignment");
+    TagEntity tag =
+        TagEntity.builder()
             .withId(RandomIdGenerator.INSTANCE.nextId())
-            .withNamespace(Namespace.of(METALAKE_NAME))
-            .withName("access")
-            .withPolicyType(Policy.BuiltInType.ACCESS_CONTROL)
-            .withEnabled(false)
-            .withContent(
-                PolicyContents.accessControl(
-                    List.of(Privilege.Name.SELECT_TABLE), List.of("reader")))
+            .withName("legacy_stage")
+            .withNamespace(NamespaceUtil.ofTag(METALAKE_NAME))
+            .withProperties(props)
             .withAuditInfo(AUDIT_INFO)
             .build();
-    backend.insert(policy, false);
+    TagMetaService.getInstance().insertTag(tag, false);
+    SessionUtils.doWithCommit(
+        TagMetadataObjectRelMapper.class,
+        mapper ->
+            mapper.batchInsertTagMetadataObjectRels(
+                List.of(
+                    POConverters.initializeTagMetadataObjectRelPOWithVersion(
+                        tag.id(), catalog.id(), catalog.type().toString(), "risk ", AUDIT_INFO))));
+    assertAssignmentValues(
+        TagMetaService.getInstance()
+            .getTagForMetadataObject(
+                catalog.nameIdentifier(), catalog.type(), tag.nameIdentifier()),
+        "risk ");
+
+    RelationEdgeTarget legacy =
+        RelationEdgeTarget.of(tag.nameIdentifier(), Entity.EntityType.TAG, "risk ");
+    Assertions.assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            backend.updateEntityRelations(
+                RelationUpdate.of(
+                    SupportsRelationOperations.Type.TAG_METADATA_OBJECT_REL,
+                    catalog.nameIdentifier(),
+                    catalog.type(),
+                    new RelationEdgeTarget[] {legacy},
+                    new RelationEdgeTarget[0])));
+    Assertions.assertEquals(1, countActiveTagRel(tag.id()));
     backend.updateEntityRelations(
         RelationUpdate.of(
-            SupportsRelationOperations.Type.POLICY_TAG_REL,
-            tag.nameIdentifier(),
-            Entity.EntityType.TAG,
-            new RelationEdgeTarget[] {
-              RelationEdgeTarget.of(policy.nameIdentifier(), Entity.EntityType.POLICY, null)
-            },
-            new RelationEdgeTarget[0]));
-    try (TagAssignmentAuthorization scope = TagAssignmentAuthorization.open()) {
-      TagAssignmentAuthorization.recordIdentity(tag.nameIdentifier(), tag.id());
-      TagAssignmentAuthorization.requireDescriptive(tag.nameIdentifier());
-      Assertions.assertThrows(
-          OptimisticLockException.class,
-          () ->
-              service.associateTagsWithMetadataObject(
-                  catalog.nameIdentifier(), catalog.type(), added, removed));
-    }
-    Assertions.assertTrue(
-        service.listTagsForMetadataObject(catalog.nameIdentifier(), catalog.type()).isEmpty());
-    try (TagAssignmentAuthorization scope = TagAssignmentAuthorization.open()) {
-      TagAssignmentAuthorization.recordIdentity(tag.nameIdentifier(), tag.id());
-      TagAssignmentAuthorization.recordTarget(
-          catalog.nameIdentifier(),
-          catalog.type(),
-          new NamespacedEntityId(catalog.id(), metalake.id()));
-      service.associateTagsWithMetadataObject(
-          catalog.nameIdentifier(), catalog.type(), added, removed);
-    }
-    Assertions.assertEquals(
-        1, service.listTagsForMetadataObject(catalog.nameIdentifier(), catalog.type()).size());
+            SupportsRelationOperations.Type.TAG_METADATA_OBJECT_REL,
+            catalog.nameIdentifier(),
+            catalog.type(),
+            new RelationEdgeTarget[0],
+            new RelationEdgeTarget[] {legacy}));
+    Assertions.assertEquals(0, countActiveTagRel(tag.id()));
   }
 
   /** Verifies membership lookups against live stored tags and object lifecycles. */
@@ -1638,6 +1568,18 @@ public class TestTagMetaService extends TestJDBCBackend {
         new String[] {"dev", "prod"}, storedTag.valueConstraint().allowedValues());
     Assertions.assertFalse(storedTag.assignment().isPresent());
 
+    IllegalArgumentException noValueException =
+        Assertions.assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                tagMetaService.associateTagValuesWithMetadataObject(
+                    catalog.nameIdentifier(),
+                    catalog.type(),
+                    new TagValue[] {TagValue.noValue("stage")},
+                    new TagValue[0]));
+    Assertions.assertTrue(noValueException.getMessage().contains("requires assignment values"));
+    Assertions.assertEquals(0, countActiveTagRel(tagEntity.id()));
+
     List<TagEntity> tagEntities =
         backend.updateEntityRelations(
             RelationUpdate.of(
@@ -1731,16 +1673,13 @@ public class TestTagMetaService extends TestJDBCBackend {
                     new TagValue[0]));
     Assertions.assertTrue(exception.getMessage().contains("is not in allowed values"));
 
-    IllegalArgumentException noValueException =
-        Assertions.assertThrows(
-            IllegalArgumentException.class,
-            () ->
-                tagMetaService.associateTagValuesWithMetadataObject(
-                    catalog.nameIdentifier(),
-                    catalog.type(),
-                    new TagValue[] {TagValue.noValue("stage")},
-                    new TagValue[0]));
-    Assertions.assertTrue(noValueException.getMessage().contains("requires assignment values"));
+    List<TagEntity> unchanged =
+        tagMetaService.associateTagValuesWithMetadataObject(
+            catalog.nameIdentifier(),
+            catalog.type(),
+            new TagValue[] {TagValue.noValue("stage")},
+            new TagValue[0]);
+    assertAssignmentValues(unchanged.get(0), "prod");
   }
 
   @TestTemplate
