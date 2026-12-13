@@ -75,6 +75,7 @@ import org.apache.gravitino.glossary.GlossaryOperations.RelationDirection;
 import org.apache.gravitino.glossary.GlossaryTerm;
 import org.apache.gravitino.glossary.GlossaryTermViews;
 import org.apache.gravitino.glossary.TermBinding;
+import org.apache.gravitino.glossary.TermChange;
 import org.apache.gravitino.glossary.TermPublication;
 import org.apache.gravitino.glossary.TermSpec;
 import org.apache.gravitino.json.JsonUtils;
@@ -98,6 +99,8 @@ public class TestTermOperations extends BaseOperationsTest {
 
   private static final String BASE = "/metalakes/test/terms";
   private static final String TABLE_TERMS = "/metalakes/test/objects/table/dw.sales.table/terms";
+  private static final String MODEL_TERMS =
+      "/metalakes/test/objects/semantic_model/dw.sales.model/terms";
   private static final String METRIC_TERMS =
       "/metalakes/test/objects/semantic_model/dw.sales.model/metrics/revenue%20net/terms";
   private static final String ACCEPT_V1 = "application/vnd.gravitino.v1+json";
@@ -644,6 +647,54 @@ public class TestTermOperations extends BaseOperationsTest {
   }
 
   @Test
+  void testDeprecateWithReplacementOverHttp() throws Exception {
+    TermDTO term =
+        JsonUtils.objectMapper()
+            .readValue(
+                """
+        {"name":"Old","status":"DEPRECATED","replacedBy":"Next"}
+        """,
+                TermDTO.class);
+    when(dispatcher.alterTerm(
+            "test",
+            "Old",
+            "token",
+            new TermChange[] {
+              TermChange.setStatus(GlossaryTerm.Status.DEPRECATED),
+              TermChange.setReplacement("Next")
+            }))
+        .thenReturn(term);
+    try (Response response =
+        target(BASE + "/Old")
+            .request()
+            .put(
+                Entity.json(
+                    """
+        {"expectedRevision":"token","updates":[{"@type":"setStatus","status":"DEPRECATED"},
+        {"@type":"setReplacement","replacement":"Next"}]}
+        """))) {
+      assertEquals(200, response.getStatus());
+      assertEquals("Next", response.readEntity(TermResponse.class).getTerm().getReplacedBy());
+    }
+
+    when(dispatcher.getTerm("test", "Old", null))
+        .thenReturn(
+            JsonUtils.objectMapper()
+                .readValue(
+                    """
+        {"name":"Old","status":"DEPRECATED"}
+        """, TermDTO.class));
+    try (Response response = target(BASE + "/Old").request().get()) {
+      assertEquals(200, response.getStatus());
+      assertFalse(
+          JsonUtils.objectMapper()
+              .readTree(response.readEntity(String.class))
+              .get("term")
+              .has("replacedBy"));
+    }
+  }
+
+  @Test
   void testDirectTermRelationsOverHttp() throws Exception {
     TermDTO term =
         JsonUtils.objectMapper()
@@ -751,6 +802,8 @@ public class TestTermOperations extends BaseOperationsTest {
     ObjectTermsResponse detail =
         new ObjectTermsResponse(
             new TermDTO[] {term}, List.of(new ObjectTermsResponse.Child("amount", List.of(term))));
+    when(dispatcher.listTargetTermNames("test", model, null, null)).thenReturn(names);
+    when(dispatcher.associateTerms("test", model, null, names, null)).thenReturn(names);
     when(dispatcher.listTargetTermNames("test", table, null, null)).thenReturn(names);
     when(dispatcher.listTargetTermNames("test", model, "revenue net", null)).thenReturn(names);
     when(dispatcher.listTargetTermsWithChildren("test", table, GlossaryTerm.Status.APPROVED))
@@ -774,7 +827,7 @@ public class TestTermOperations extends BaseOperationsTest {
       assertEquals("Revenue", direct.getTerms()[0].getName());
       assertTrue(direct.getChildren().isEmpty());
     }
-    for (String path : List.of(TABLE_TERMS, METRIC_TERMS)) {
+    for (String path : List.of(TABLE_TERMS, MODEL_TERMS, METRIC_TERMS)) {
       for (String accept : List.of(MediaType.APPLICATION_JSON, ACCEPT_V1, NORMALIZED_JSON_ACCEPT)) {
         MediaType expected =
             accept.equals(ACCEPT_V1)

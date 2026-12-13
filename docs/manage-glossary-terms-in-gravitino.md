@@ -263,8 +263,24 @@ Use `PUT /metalakes/{metalake}/terms/{term}` with the usual `updates` array. For
 `{"updates":[{"@type":"addContains","contained":"Net revenue"}]}` makes the named term
 a direct part of the root. Use `removeContains` with the same field to remove that edge.
 Use `setReplacement` with the `replacement` field on a deprecated root to designate an
-approved successor. A new assignment replaces the previous successor atomically.
+approved successor. To deprecate a term and assign its successor in one revision, send
+both updates in the same request.
+
+```json
+{
+  "updates": [
+    {"@type": "setStatus", "status": "DEPRECATED"},
+    {"@type": "setReplacement", "replacement": "Net revenue"}
+  ]
+}
+```
+
+Omit the second update to deprecate a term without assigning a successor. A later
+assignment replaces the previous successor atomically. A published transition from
+`DEPRECATED` to `APPROVED` or `DRAFT` removes the outgoing link. Earlier revisions
+retain its identity. Saving a private draft under an approval policy preserves the live link.
 Use `clearReplacement` with the expected successor name to remove that assignment.
+
 Existing asset and metric bindings stay on their original term. When editing a pending
 version, send its revision token in the usual `expectedRevision` field.
 
@@ -320,9 +336,15 @@ request "$term_url/objects?kind=USED_BY&types=SEMANTIC_MODEL" | jq -c '.bindings
 </TabItem>
 </Tabs>
 
-`IMPLEMENTED_BY` supports catalogs, schemas, tables, views, table columns, filesets, topics and
-models. Bind a view at the view level. For `USED_BY`, address the metric through its semantic
-model and use `SEMANTIC_MODEL` as the type filter. A binding grants no access to its target.
+`IMPLEMENTED_BY` supports catalogs, schemas, tables, views, table columns, filesets, topics,
+models and semantic models. To bind the semantic model `dw.s.metrics` itself, send the same
+POST request to `$api/objects/semantic_model/dw.s.metrics/terms`. When listing bindings with
+`types=SEMANTIC_MODEL`, use `kind=IMPLEMENTED_BY` for the model or `kind=USED_BY` for its
+metrics. Bind a view at the view level. A binding grants no access to its target.
+
+Java applications can use GET and POST on the same model endpoint to list, add or remove terms.
+The Java client's `SemanticModel.supportsTerms()` currently throws `UnsupportedOperationException`.
+Java client support is tracked in [#15549](https://github.com/apache/gravitino/issues/15549).
 
 ## Find a term or start from an object
 

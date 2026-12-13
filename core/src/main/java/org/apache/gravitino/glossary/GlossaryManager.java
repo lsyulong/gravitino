@@ -265,6 +265,9 @@ public final class GlossaryManager {
     if (!visible.test(root)) {
       throw missingRelationRoot(ident);
     }
+    if (direction == Direction.REPLACED_BY && root.status() != GlossaryTerm.Status.DEPRECATED) {
+      return new SnapshotTerms(lake, access, List.of());
+    }
     List<GlossaryTermEntity> result = new ArrayList<>();
     Set<Long> seen = new HashSet<>(Set.of(root.id()));
     Set<Long> frontier = Set.of(root.id());
@@ -284,9 +287,14 @@ public final class GlossaryManager {
       }
       frontier = new LinkedHashSet<>();
       for (GlossaryTermEntity term : terms.listTermsByIds(root.namespace(), lake, next)) {
-        if (visible.test(term)) {
+        if (visible.test(term)
+            && (direction != Direction.REPLACES
+                || term.status() == GlossaryTerm.Status.DEPRECATED)) {
           result.add(term);
-          frontier.add(term.id());
+          if (direction != Direction.REPLACED_BY
+              || term.status() == GlossaryTerm.Status.DEPRECATED) {
+            frontier.add(term.id());
+          }
         }
       }
       if (!transitive || frontier.isEmpty()) {
@@ -407,6 +415,7 @@ public final class GlossaryManager {
               edits,
               access,
               true,
+              null,
               ignored -> {},
               (fresh, plan) -> {
                 LockedDomains lockedDomains = planDomains(lake, term, domainEdits, access, false);
@@ -886,7 +895,9 @@ public final class GlossaryManager {
             || (metricName == null && (model || targetObject.type() == MetadataObject.Type.TABLE)),
         "Only tables and semantic models support children");
     TargetType targetType =
-        model ? TargetType.METRIC : TargetType.fromMetadataObjectType(targetObject.type());
+        metricName != null
+            ? TargetType.METRIC
+            : TargetType.fromMetadataObjectType(targetObject.type());
     Preconditions.checkState(
         !SqlSessions.hasActiveSession(),
         "A snapshot read must start outside an active SQL session");
@@ -920,7 +931,7 @@ public final class GlossaryManager {
                   ? ids.entityId()
                   : resolveTargetId(ids.entityId(), targetObject, targetType, metricName);
           GlossaryAccess access = GlossaryAccess.forRequest(metalake, authorizationEnabled);
-          if (access.lakeViewDenied() || (model && metricName == null && !children)) {
+          if (access.lakeViewDenied()) {
             return project.apply(new BoundTerms(metalakeId, access, List.of(), Map.of()));
           }
           BoundTerms bound =
@@ -953,11 +964,11 @@ public final class GlossaryManager {
           SessionUtils.getWithoutCommit(
               GlossaryTermBindingMapper.class,
               mapper ->
-                  targetType == TargetType.METRIC
+                  targetType == TargetType.SEMANTIC_MODEL
                       ? mapper.listBySemanticModel(metalakeId, targetId)
                       : mapper.listByTable(metalakeId, targetId));
       for (GlossaryTermBindingPO row : rows) {
-        if (TargetType.TABLE.name().equals(row.getTargetType())) {
+        if (targetType.name().equals(row.getTargetType())) {
           direct.add(row.getTermId());
         } else {
           byChild
@@ -997,7 +1008,7 @@ public final class GlossaryManager {
         });
     for (List<Long> batch :
         Lists.partition(List.copyOf(visibleChildren.keySet()), TARGET_ID_BATCH_SIZE)) {
-      if (targetType == TargetType.METRIC) {
+      if (targetType == TargetType.SEMANTIC_MODEL) {
         SessionUtils.getWithoutCommit(
                 SemanticModelMetricMapper.class,
                 mapper -> mapper.listSemanticModelMetricsByMetricIds(batch))
@@ -1043,10 +1054,9 @@ public final class GlossaryManager {
     if (types != null && !types.isEmpty()) {
       Set<TargetType> requested = EnumSet.noneOf(TargetType.class);
       for (MetadataObject.Type type : types) {
+        requested.add(TargetType.fromMetadataObjectType(type));
         if (type == MetadataObject.Type.SEMANTIC_MODEL) {
           requested.add(TargetType.METRIC);
-        } else {
-          requested.add(TargetType.fromMetadataObjectType(type));
         }
       }
       allowed.retainAll(requested);
@@ -1515,7 +1525,7 @@ public final class GlossaryManager {
     TermRelations relations =
         new TermRelations(lake, term.id(), head.getPublishedRevision() == null);
     relations.replace(previous);
-    Long uncheckedReplacement = previous.replacedBy();
+    Long uncheckedReplacement = previous.effectiveReplacement();
     List<TermDomains.Edit> domainEdits = new ArrayList<>();
     Map<RelationType, Map<String, Long>> resolvedReferences = new EnumMap<>(RelationType.class);
     State state = State.SUBMITTED;
@@ -1605,6 +1615,7 @@ public final class GlossaryManager {
         head.getPublishedRevision() != null || edited.status() != GlossaryTerm.Status.DEPRECATED,
         "Omit status to submit a new term or specify DRAFT to save it.");
     String key = GlossaryTermNames.key(edited.name());
+    relations.validateRetainedAssignment(edited.status(), previous.effectiveReplacement());
     if (edited == term && state == publication.state()) {
       if (hasTermVisibilityFilter()) {
         requireVisible(ident, TermEdits.toPublicationView(term, term.domains(), publication));
@@ -1656,6 +1667,7 @@ public final class GlossaryManager {
     List<TermRelations.Edit> edits = new ArrayList<>();
     List<TermDomains.Edit> domainEdits = new ArrayList<>();
     List<TermChange> content = new ArrayList<>();
+    GlossaryTerm.Status requestedStatus = null;
     for (TermChange change : request) {
       TermRelations.Edit edit = TermRelations.Edit.from(change);
       TermDomains.Edit domainEdit = TermDomains.Edit.from(change);
@@ -1665,9 +1677,15 @@ public final class GlossaryManager {
         domainEdits.add(domainEdit);
       } else {
         content.add(change);
+        // Under approval DRAFT saves a candidate without changing its definition status.
+        if (change instanceof TermChange.SetStatus status
+            && (!approval || status.getNewStatus() == GlossaryTerm.Status.DEPRECATED)) {
+          requestedStatus = status.getNewStatus();
+        }
       }
     }
-    if (!edits.isEmpty()) {
+    GlossaryTerm.Status finalStatus = requestedStatus;
+    if (!edits.isEmpty() || finalStatus != null) {
       return terms.withHierarchyLock(
           ident.namespace(),
           lake -> {
@@ -1679,6 +1697,7 @@ public final class GlossaryManager {
                 edits,
                 access,
                 false,
+                finalStatus,
                 locked -> {
                   requireEdit(access, ident, locked);
                   checkRevision(ident, locked, conditional, token);
@@ -1797,6 +1816,9 @@ public final class GlossaryManager {
       }
     }
     long lake = lakeOf(ident);
+    if (plan != null) {
+      plan.validateRetainedAssignment(after.status(), null);
+    }
     if (before == after && state != State.DRAFT) {
       Head head = withRevisionMapper(m -> m.getRevisionHeadByMetalakeAndTermId(lake, after.id()));
       if (head == null) {
@@ -2384,6 +2406,15 @@ public final class GlossaryManager {
             || !edges.listRelated(lake, id).equals(snapshot.baseRelated())))
       throw staleCandidateConflict();
     TermRelations relations = new TermRelations(lake, id, before == null);
+    Long successor = snapshot.effectiveReplacement();
+    if (before != null
+        && before.status() != GlossaryTerm.Status.DEPRECATED
+        && successor != null
+        && successor.equals(relations.replacement())) {
+      // Reactivating a legacy row skips the normal edge insertion and its validation.
+      checkRetainedReference(lake, before, successor, access);
+      edges.validateProposedEdge(lake, id, successor, RelationType.REPLACED_BY, after.status());
+    }
     relations.replace(snapshot);
     Set<Long> changedEndpoints = relations.changedEndpointsToAuthorize();
     if (!visibleEndpoints(lake, after, changedEndpoints, access).equals(changedEndpoints))
@@ -2802,9 +2833,10 @@ public final class GlossaryManager {
       List<TermRelations.Edit> edits,
       GlossaryAccess access,
       boolean creating,
+      @Nullable GlossaryTerm.Status finalStatus,
       Consumer<GlossaryTermEntity> checkRoot,
       BiFunction<GlossaryTermEntity, TermRelations, T> work) {
-    if (edits.isEmpty()) {
+    if (creating && edits.isEmpty()) {
       return work.apply(root, null);
     }
     String rootKey = GlossaryTermNames.key(root.name());
@@ -2815,7 +2847,14 @@ public final class GlossaryManager {
     keys.remove(rootKey);
     Map<String, Long> targets = terms.getIdsByKeys(lake, keys);
     Set<Long> endpoints = new HashSet<>(targets.values());
-    if (!creating && edits.stream().anyMatch(TermRelations.Edit::setsReplacement)) {
+    // Earlier 2.0 development builds kept outgoing edges when a term was reapproved.
+    // Do not inherit one when that term is deprecated again.
+    boolean discardLegacyReplacement = !creating && root.status() != GlossaryTerm.Status.DEPRECATED;
+    boolean endDeprecation = finalStatus != null && finalStatus != GlossaryTerm.Status.DEPRECATED;
+    if (!creating
+        && (discardLegacyReplacement
+            || endDeprecation
+            || edits.stream().anyMatch(TermRelations.Edit::setsReplacement))) {
       endpoints.addAll(edges.neighbors(lake, root.id(), RelationType.REPLACED_BY, false));
     }
     Set<Long> locks = new HashSet<>(endpoints);
@@ -2830,6 +2869,7 @@ public final class GlossaryManager {
           checkRoot.accept(locked);
           Set<Long> visibleIds = visibleEndpoints(lake, locked, endpoints, access);
           TermRelations plan = new TermRelations(lake, root.id(), creating);
+          if (discardLegacyReplacement) plan.clearReplacement();
           for (TermRelations.Edit edit : edits) {
             String key = GlossaryTermNames.key(edit.target());
             Long id = key.equals(rootKey) ? root.id() : targets.get(key);
@@ -2842,6 +2882,9 @@ public final class GlossaryManager {
               throw new NoSuchTermException("Referenced term does not exist");
             }
             plan.edit(edit, id);
+          }
+          if (endDeprecation) {
+            plan.endDeprecation();
           }
           plan.validate(depthLimit);
           return work.apply(locked, plan);
